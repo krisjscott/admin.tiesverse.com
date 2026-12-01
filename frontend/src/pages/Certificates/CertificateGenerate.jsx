@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
   CheckCircle2,
+  Database,
   Download,
   FileSpreadsheet,
   LoaderCircle,
@@ -11,19 +12,20 @@ import {
   Sparkles,
   UserRound,
 } from 'lucide-react';
+import { getDataSources, getDataSourceRows } from '../../apiClient';
 import {
   downloadCertificateAsset,
   downloadCertificateRecordsCsv,
   emailCertificateBatch,
-  generateCertificate,
-  generateCertificateBatch,
+  renderCertificates,
   getCertificateImportRows,
   getCertificateSources,
   getCertificateTemplate,
   importCertificateRecords,
   markCertificateRecordsEmailed,
 } from './certificateApi';
-import { readCsvHeaders } from './certificateUtils';
+import { readCsvHeaders, buildCertificateData, parseCsvRows } from './certificateUtils';
+import CertificateFitReport from './CertificateFitReport';
 import './Certificates.css';
 
 const defaultMailTemplate = {
@@ -48,13 +50,20 @@ const defaultMailTemplate = {
   attachment_filename: 'certificate-{{participant_name}}.pdf',
 };
 
+const connTabOn = { borderColor: '#fe7a00', color: '#fe7a00', background: 'rgba(254,122,0,.08)' };
+const connFieldStyle = { display: 'flex', flexDirection: 'column', gap: 4, fontSize: 12, fontWeight: 600, color: '#6b7280' };
+const connInputStyle = { padding: '8px 10px', borderRadius: 8, border: '1px solid #e5e7eb', fontSize: 13, background: '#fff', color: '#111827', minWidth: 180 };
+
 const CertificateGenerate = () => {
   const { id } = useParams();
   const navigate = useNavigate();
+  const location = useLocation();
+  const presetEventKey = location.state?.event_key || '';
   const [template, setTemplate] = useState(null);
   const [mode, setMode] = useState('single');
   const [values, setValues] = useState({});
   const [csvFile, setCsvFile] = useState(null);
+  const [csvRows, setCsvRows] = useState([]);   // parsed for the fit report + rendering
   const [mailFile, setMailFile] = useState(null);
   const [mailHeaders, setMailHeaders] = useState([]);
   const [mailTemplate, setMailTemplate] = useState(defaultMailTemplate);
@@ -64,9 +73,18 @@ const CertificateGenerate = () => {
   const [error, setError] = useState('');
   const [sources, setSources] = useState({ webinar_events: [], offer_letters: { total: 0, pending: 0 } });
   const [sourceType, setSourceType] = useState('webinar');
-  const [eventKey, setEventKey] = useState('');
+  const [eventKey, setEventKey] = useState(presetEventKey);
   const [sourceRows, setSourceRows] = useState([]);
   const [sourceLoading, setSourceLoading] = useState(false);
+  // Unified data-source connector (table OR CSV) with variable->column mapping
+  const [dsList, setDsList] = useState([]);
+  const [connKind, setConnKind] = useState('table');   // 'table' | 'csv'
+  const [dsId, setDsId] = useState('');
+  const [dsEvent, setDsEvent] = useState('');
+  const [dsLoading, setDsLoading] = useState(false);
+  const [connHeaders, setConnHeaders] = useState([]);
+  const [connRows, setConnRows] = useState([]);
+  const [connMapping, setConnMapping] = useState({});
 
   useEffect(() => {
     getCertificateTemplate(id)
@@ -87,12 +105,14 @@ const CertificateGenerate = () => {
       .catch((caught) => setError(caught?.message || 'Could not load generation form.'));
   }, [id]);
 
+  useEffect(() => { getDataSources().then((r) => setDsList(r?.sources || [])).catch(() => {}); }, []);
+
   useEffect(() => {
     getCertificateSources(id)
       .then((data) => {
         setSources(data);
         const firstEvent = data.webinar_events?.[0]?.event_key || '';
-        setEventKey((current) => current || firstEvent);
+        setEventKey((current) => current || presetEventKey || firstEvent);
       })
       .catch(() => {});
   }, [id]);
@@ -213,7 +233,8 @@ const CertificateGenerate = () => {
     setError('');
     setResult(null);
     try {
-      const generated = await generateCertificate(id, values);
+      // Fill every declared variable (value -> default -> blank) so the PDF never shows a raw token.
+      const generated = await renderCertificates(id, [buildCertificateData(template?.variables, values)]);
       setResult({ type: 'single', ...generated });
     } catch (caught) {
       setError(caught?.message || 'Certificate generation failed.');
@@ -229,7 +250,9 @@ const CertificateGenerate = () => {
     setError('');
     setResult(null);
     try {
-      const generated = await generateCertificateBatch(id, csvFile, setProgress);
+      const rows = csvRows.length ? csvRows : parseCsvRows(await csvFile.text()).rows;
+      if (!rows.length) throw new Error('That CSV has no data rows.');
+      const generated = await renderCertificates(id, rows.map((row) => buildCertificateData(template?.variables, row)));
       setResult({ type: 'batch', ...generated });
       setProgress(100);
     } catch (caught) {
@@ -238,6 +261,56 @@ const CertificateGenerate = () => {
     } finally {
       setBusy(false);
     }
+  };
+
+  const dsActive = dsList.find((s) => s.id === dsId) || null;
+  // The connected rows as the template sees them: {variable: value} per row.
+  const connPreviewRows = useMemo(
+    () => connRows.map((r) => Object.fromEntries(manualVariables.map((v) => [v.name, r[connMapping[v.name]] ?? '']))),
+    [connRows, connMapping, manualVariables],
+  );
+  const singlePreviewRows = useMemo(() => [buildCertificateData(template?.variables, values)], [template, values]);
+
+  const applyConn = (columns, rows) => {
+    setConnHeaders(columns); setConnRows(rows);
+    const norm = (x) => String(x).toLowerCase().replace(/[^a-z0-9]/g, '');
+    setConnMapping(Object.fromEntries(manualVariables.map((v) => [v.name, columns.find((h) => norm(h) === norm(v.name)) || ''])));
+  };
+
+  const loadConnTable = async () => {
+    if (!dsId) return;
+    if (dsActive?.needs_event && !dsEvent) { setError('Pick an event first.'); return; }
+    setDsLoading(true); setError('');
+    const params = dsActive?.needs_event ? { event_key: dsEvent } : {};
+    const res = await getDataSourceRows(dsId, params).catch(() => ({}));
+    setDsLoading(false);
+    if (!res?.rows?.length) { setError(res?.error || 'No rows found in that table.'); return; }
+    applyConn(res.columns?.length ? res.columns : Object.keys(res.rows[0]), res.rows);
+  };
+
+  const onConnCsv = async (file) => {
+    if (!file) return;
+    setError('');
+    try {
+      const { columns, rows } = parseCsvRows(await file.text());
+      if (!rows.length) { setError('That CSV has no data rows.'); return; }
+      applyConn(columns, rows);
+    } catch { setError('Could not read that CSV.'); }
+  };
+
+  const runConnected = async () => {
+    if (!connRows.length) return;
+    setBusy(true); setProgress(2); setError(''); setResult(null);
+    try {
+      // Map each row's chosen columns to the variable names, fill defaults, then
+      // render every row through the admin's own renderer (the one every send uses).
+      const generated = await renderCertificates(id, connPreviewRows.map((row) => buildCertificateData(template?.variables, row)));
+      setResult({ type: 'batch', ...generated });
+      setProgress(100);
+    } catch (caught) {
+      setError(caught?.message || 'Generation failed.');
+      setProgress(0);
+    } finally { setBusy(false); }
   };
 
   const chooseMailFile = async (file) => {
@@ -387,6 +460,9 @@ const CertificateGenerate = () => {
             ))}
             {manualVariables.length === 0 && <p className="certificate-muted">All values are generated automatically by this template.</p>}
           </div>
+          {Object.values(values).some((v) => String(v || '').trim()) && (
+            <CertificateFitReport template={template} rows={singlePreviewRows} rowLabel={() => 'This certificate'} />
+          )}
           <button type="button" className="certificate-primary-action" disabled={busy} onClick={runSingle}>{busy ? <LoaderCircle className="certificate-spin" /> : <Sparkles />} Generate certificate</button>
         </div>
       )}
@@ -395,14 +471,79 @@ const CertificateGenerate = () => {
         <>
           {sourcePicker}
           <div className="certificate-generator-card">
+            <div className="certificate-generator-title"><span><Database /></span><div><h2>Connect a data source</h2><p>Pull rows from a system table or a CSV, map each variable to a field, then generate.</p></div></div>
+            <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+              <button type="button" className="certificate-secondary-action" style={connKind === 'table' ? connTabOn : undefined} onClick={() => setConnKind('table')}><Database size={15} /> From a table</button>
+              <button type="button" className="certificate-secondary-action" style={connKind === 'csv' ? connTabOn : undefined} onClick={() => setConnKind('csv')}><FileSpreadsheet size={15} /> Upload CSV</button>
+            </div>
+            {connKind === 'table' ? (
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                <label style={connFieldStyle}>Table
+                  <select value={dsId} onChange={(e) => { setDsId(e.target.value); setDsEvent(''); }} style={connInputStyle}>
+                    <option value="">Choose a table…</option>
+                    {dsList.map((s) => <option key={s.id} value={s.id}>{s.label}</option>)}
+                  </select>
+                </label>
+                {dsActive?.needs_event && (
+                  <label style={connFieldStyle}>Event
+                    <select value={dsEvent} onChange={(e) => setDsEvent(e.target.value)} style={connInputStyle}>
+                      <option value="">Choose an event…</option>
+                      {(dsActive.events || []).map((ev) => <option key={ev.key} value={ev.key}>{ev.title} ({ev.count})</option>)}
+                    </select>
+                  </label>
+                )}
+                <button type="button" className="certificate-primary-action" disabled={!dsId || dsLoading} onClick={loadConnTable}>{dsLoading ? <LoaderCircle className="certificate-spin" /> : <Database />} Load</button>
+              </div>
+            ) : (
+              <label className="certificate-file-picker">
+                <FileSpreadsheet />
+                <strong>Choose CSV file</strong>
+                <span>Any columns — you map them below.</span>
+                <input hidden type="file" accept=".csv,text/csv" onChange={(e) => onConnCsv(e.target.files?.[0] || null)} />
+              </label>
+            )}
+            {connHeaders.length > 0 && (
+              <div style={{ marginTop: 14 }}>
+                <div style={{ fontSize: 13, color: '#6b7280', marginBottom: 8 }}><strong style={{ color: '#111827' }}>{connRows.length}</strong> rows loaded · map each variable to a column:</div>
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {manualVariables.map((v) => (
+                    <div key={v.name} style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                      <code style={{ minWidth: 150, fontSize: 12.5, color: '#fe7a00' }}>{`{{${v.name}}}`}</code>
+                      <span style={{ color: '#9ca3af' }}>←</span>
+                      <select value={connMapping[v.name] || ''} onChange={(e) => setConnMapping((m) => ({ ...m, [v.name]: e.target.value }))} style={{ ...connInputStyle, flex: 1 }}>
+                        <option value="">— {v.default_value ? `default: ${v.default_value}` : 'blank'} —</option>
+                        {connHeaders.map((h) => <option key={h} value={h}>{h}</option>)}
+                      </select>
+                    </div>
+                  ))}
+                  {manualVariables.length === 0 && <p className="certificate-muted">This template has no fields to map.</p>}
+                </div>
+                <CertificateFitReport template={template} rows={connPreviewRows}
+                  rowLabel={(row, i) => row?.name || connRows[i]?.name || connRows[i]?.email || `Row ${i + 1}`} />
+                <button type="button" className="certificate-primary-action" style={{ marginTop: 14 }} disabled={busy} onClick={runConnected}>{busy ? <LoaderCircle className="certificate-spin" /> : <Sparkles />} Generate {connRows.length} certificate{connRows.length === 1 ? '' : 's'}</button>
+              </div>
+            )}
+          </div>
+          <div className="certificate-generator-card">
             <div className="certificate-generator-title"><span><FileSpreadsheet /></span><div><h2>Generate from CSV</h2><p>Each row becomes one certificate inside a downloadable ZIP archive.</p></div></div>
             <button type="button" className="certificate-secondary-action" onClick={downloadCsvTemplate}><Download /> Download CSV template</button>
             <label className="certificate-file-picker">
               <FileSpreadsheet />
               <strong>{csvFile?.name || 'Choose CSV file'}</strong>
               <span>Required columns: {manualVariables.map((variable) => variable.name).join(', ') || 'none'}</span>
-              <input hidden type="file" accept=".csv,text/csv" onChange={(event) => setCsvFile(event.target.files?.[0] || null)} />
+              <input hidden type="file" accept=".csv,text/csv" onChange={async (event) => {
+                const file = event.target.files?.[0] || null;
+                setCsvFile(file);
+                setCsvRows([]);
+                if (file) {
+                  try { setCsvRows(parseCsvRows(await file.text()).rows); } catch { setCsvRows([]); }
+                }
+              }} />
             </label>
+            {csvRows.length > 0 && (
+              <CertificateFitReport template={template} rows={csvRows}
+                rowLabel={(row, i) => row?.name || row?.Name || `Row ${i + 1}`} />
+            )}
             <button type="button" className="certificate-primary-action" disabled={!csvFile || busy} onClick={runBatch}>{busy ? <LoaderCircle className="certificate-spin" /> : <Sparkles />} Generate batch</button>
           </div>
         </>

@@ -1,0 +1,84 @@
+/* TIES Docs. Knowledge-base layout (left nav tree + article), styled with the
+   same admin tokens so it matches the panel. Reference: a docs site like
+   code.claude.com/docs. All colours come from index.css variables. */
+
+.docs-shell { display: grid; grid-template-columns: 264px minmax(0, 1fr); gap: 0; max-width: 1400px; margin: 0 auto; min-height: calc(100vh - var(--navbar-height) - 64px); }
+@media (max-width: 900px) { .docs-shell { grid-template-columns: 1fr; } .docs-nav { display: none; } .docs-nav.is-open { display: block; } }
+
+/* left navigation */
+.docs-nav { position: sticky; top: 0; align-self: start; padding-right: 20px; border-right: 1px solid var(--outline-variant); }
+.docs-search { display: flex; align-items: center; gap: 8px; padding: 9px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-hover); margin-bottom: 18px; }
+.docs-search input { flex: 1; border: 0; background: transparent; outline: none; color: var(--text-main); font-size: 13.5px; }
+.docs-space { margin-bottom: 18px; }
+.docs-space-title { display: flex; align-items: center; gap: 8px; font-family: 'Google Sans', sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 8px; }
+.docs-link { display: block; width: 100%; text-align: left; padding: 7px 10px; border-radius: 8px; color: var(--text-main); font-size: 13.5px; cursor: pointer; border: 0; background: transparent; }
+.docs-link:hover { background: var(--surface-hover); }
+.docs-link.is-active { background: color-mix(in srgb, var(--primary) 10%, transparent); color: var(--primary); font-weight: 650; }
+.docs-link.is-child { padding-left: 22px; font-size: 13px; color: var(--text-muted); }
+.docs-link.is-child.is-active { color: var(--primary); }
+
+/* article */
+.docs-main { padding: 0 8px 60px 32px; min-width: 0; }
+.docs-breadcrumb { display: flex; align-items: center; gap: 8px; color: var(--text-muted); font-size: 12.5px; margin-bottom: 10px; }
+.docs-breadcrumb b { color: var(--text-main); }
+.docs-article { max-width: 760px; }
+.docs-article h1 { font-family: 'Google Sans', sans-serif; font-size: 32px; letter-spacing: -0.02em; margin-bottom: 6px; }
+.docs-meta { color: var(--text-muted); font-size: 12.5px; margin-bottom: 26px; }
+.docs-actions { display: flex; gap: 8px; margin-left: auto; }
+
+/* rendered markdown */
+.docs-body { color: var(--text-main); font-size: 15.5px; line-height: 1.75; }
+.docs-body h2 { font-family: 'Google Sans', sans-serif; font-size: 22px; letter-spacing: -0.01em; margin: 32px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--outline-variant); }
+.docs-body h3 { font-family: 'Google Sans', sans-serif; font-size: 17px; margin: 24px 0 10px; }
+.docs-body p { margin: 0 0 16px; }
+.docs-body ul, .docs-body ol { margin: 0 0 16px; padding-left: 22px; }
+.docs-body li { margin: 5px 0; }
+.docs-body a { color: var(--primary); text-decoration: underline; text-underline-offset: 2px; }
+.docs-body code { font-family: 'JetBrains Mono', monospace; font-size: 0.88em; background: var(--surface-container-high); padding: 2px 6px; border-radius: 6px; }
+.docs-body pre { background: var(--surface-container-low); border: 1px solid var(--outline-variant); border-radius: 12px; padding: 16px; overflow-x: auto; margin: 0 0 16px; }
+.docs-body pre code { background: none; padding: 0; font-size: 13px; }
+.docs-body blockquote { border-left: 3px solid var(--primary); padding: 4px 0 4px 16px; margin: 0 0 16px; color: var(--text-muted); }
+.docs-body hr { border: 0; border-top: 1px solid var(--outline-variant); margin: 26px 0; }
+
+/* rendered checkboxes / task lists */
+.docs-body ul.docs-tasks { list-style: none; padding-left: 2px; }
+.docs-body li.docs-task { display: flex; align-items: flex-start; gap: 10px; margin: 6px 0; }
+.docs-body li.docs-task .docs-cbx { flex: none; width: 18px; height: 18px; margin-top: 2px; border: 1.5px solid var(--border); border-radius: 5px; display: grid; place-items: center; font-size: 12px; line-height: 1; color: #fff; }
+.docs-body li.docs-task.is-done .docs-cbx { background: var(--primary); border-color: var(--primary); }
+.docs-body li.docs-task.is-done { color: var(--text-muted); text-decoration: line-through; }
+
+/* editor: toolbar + split editor/preview */
+.docs-subpage-note { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--text-muted); margin-bottom: 6px; }
+.docs-subpage-note b { color: var(--text-main); }
+.docs-toolbar { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; padding: 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-hover); margin-bottom: 12px; }
+.docs-tool { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 7px; background: transparent; color: var(--text-main); cursor: pointer; transition: background 0.15s; }
+.docs-tool:hover { background: color-mix(in srgb, var(--primary) 12%, transparent); color: var(--primary); }
+.docs-toolbar-hint { margin-left: auto; font-size: 12px; color: var(--text-muted); padding-right: 6px; }
+
+.docs-edit-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+@media (max-width: 1080px) { .docs-edit-split { grid-template-columns: 1fr; } }
+.docs-editor textarea { width: 100%; min-height: 420px; padding: 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-hover); color: var(--text-main); font-family: 'JetBrains Mono', monospace; font-size: 13.5px; line-height: 1.65; outline: none; resize: vertical; }
+.docs-editor textarea:focus { border-color: color-mix(in srgb, var(--primary) 58%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 14%, transparent); }
+.docs-preview { border: 1px solid var(--outline-variant); border-radius: 12px; padding: 16px 20px; background: var(--surface-container-low); min-height: 420px; overflow-x: auto; }
+.docs-preview-label { font-family: 'Google Sans', sans-serif; font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-muted); margin-bottom: 10px; }
+.docs-preview .docs-body { font-size: 14.5px; }
+.docs-preview .docs-body h2 { font-size: 19px; margin-top: 18px; }
+.docs-preview .docs-body h3 { font-size: 15.5px; margin-top: 14px; }
+
+/* visibility badges */
+.docs-visibility-badge { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; margin-left: 8px; }
+.docs-visibility-badge.public { background: color-mix(in srgb, #22c55e 12%, transparent); color: #22c55e; }
+.docs-visibility-badge.encrypted { background: color-mix(in srgb, #f59e0b 12%, transparent); color: #f59e0b; }
+
+.docs-link-badge { display: inline-flex; align-items: center; margin-left: 6px; padding: 1px 4px; border-radius: 4px; background: color-mix(in srgb, #f59e0b 15%, transparent); color: #f59e0b; }
+
+/* team selector in editor */
+.docs-teams-selector { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-container-low); margin-bottom: 12px; }
+.docs-teams-label { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--text-main); }
+.docs-teams-grid { display: flex; flex-wrap: wrap; gap: 6px; }
+.docs-team-chip { display: inline-flex; align-items: center; gap: 4px; padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface-hover); color: var(--text-muted); font-size: 12.5px; cursor: pointer; transition: all 0.15s; }
+.docs-team-chip:hover { border-color: var(--primary); color: var(--text-main); }
+.docs-team-chip.is-selected { background: color-mix(in srgb, var(--primary) 14%, transparent); border-color: var(--primary); color: var(--primary); }
+
+/* team tags in meta */
+.docs-team-tags { display: inline-flex; align-items: center; gap: 4px; margin-left: 12px; padding: 2px 8px; border-radius: 6px; background: var(--surface-container-high); color: var(--text-muted); font-size: 11.5px; }

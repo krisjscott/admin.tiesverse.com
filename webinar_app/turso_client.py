@@ -117,6 +117,34 @@ def setup_tables():
         ('discount_amount',     'INTEGER DEFAULT 0'),
         ('final_amount',        'INTEGER DEFAULT 0'),
         ('coupon_redeemed',     'INTEGER DEFAULT 0'),
+        ('attended',            'INTEGER DEFAULT 0'),
+        ('role',                'TEXT'),
+        ('organization',        'TEXT'),
+        ('country',             'TEXT'),
+        ('source',              'TEXT'),
+        ('expectations',        'TEXT'),
+        ('speaker_question',    'TEXT'),
+        # Answers to questions the admin added beyond the built-in fields,
+        # as a JSON object of {question label: answer}. Kept in one column
+        # because the set of questions differs per webinar and changes
+        # whenever somebody edits the form.
+        ('custom_answers',      'TEXT'),
+        # Refunds. Kept separate from payment_status so the original payment is
+        # still legible after a refund: status becomes 'refunded' (or
+        # 'partially_refunded') while amount/final_amount keep what was charged.
+        ('refund_id',           'TEXT'),
+        ('refund_amount',       'INTEGER DEFAULT 0'),   # paise, matching Razorpay
+        ('refund_status',       'TEXT'),                # processed | pending | failed
+        ('refunded_at',         'TEXT'),
+        ('refund_notes',        'TEXT'),
+        # Where the registration actually came from. `source` is what the
+        # visitor says; these are what the link they clicked says, which is the
+        # half you can act on when deciding where to post next time.
+        ('utm_source',          'TEXT'),
+        ('utm_medium',          'TEXT'),
+        ('utm_campaign',        'TEXT'),
+        ('utm_content',         'TEXT'),
+        ('referrer',            'TEXT'),
     ]:
         if col in existing_columns:
             continue
@@ -151,6 +179,22 @@ def setup_tables():
             updated_at          TEXT NOT NULL
         )
     """)
+    # A coupon marked is_test runs a registration end to end — the mail goes,
+    # the meeting link is delivered, the ticket prints — but the row is never
+    # written, so a rehearsal never lands in the attendee numbers.
+    try:
+        coupon_columns = {
+            str(row.get('name'))
+            for row in (execute('PRAGMA table_info(coupons)') or [])
+        }
+    except TursoError:
+        coupon_columns = set()
+    if 'is_test' not in coupon_columns:
+        try:
+            execute('ALTER TABLE coupons ADD COLUMN is_test INTEGER NOT NULL DEFAULT 0')
+        except TursoError:
+            pass  # already added by another worker
+
     execute(
         'CREATE INDEX IF NOT EXISTS idx_coupons_target '
         'ON coupons(event_type, event_id, active)'
@@ -182,3 +226,41 @@ def setup_tables():
         'ON certificate_records(template_id, source_type)'
     )
     _schema_ready = True
+
+
+def store_registration_certificate(event_title, email, cert_id):
+    """Write an issued certificate number onto the person's registration row.
+
+    The registrations table has carried a webinar_certificate_id column all
+    along — the tracker reads it into the Registrations tab — but nothing ever
+    wrote it, so the tab could never show who holds which number. Best-effort:
+    a ledger write must never fail a send that already happened.
+    """
+    if not (is_configured() and event_title and email and cert_id):
+        return False
+
+    def _fold(t):
+        import re as _re
+        return _re.sub(r'[^a-z0-9]+', '', str(t or '').lower())
+
+    try:
+        # Exact title first; the caller may only hold the event KEY (a slug),
+        # which never equals the stored title — fold both to letters+digits
+        # and match that way, the same trick webinar_context uses.
+        titles = [event_title]
+        rows = execute('SELECT DISTINCT event_title FROM registrations', {}) or []
+        want = _fold(event_title)
+        for r in rows:
+            t = r.get('event_title') or ''
+            if t not in titles and (_fold(t) == want or _fold(t).startswith(want[:24])):
+                titles.append(t)
+        for t in titles:
+            execute(
+                """UPDATE registrations SET webinar_certificate_id = :c
+                   WHERE LOWER(email) = :e AND event_title = :t
+                     AND (webinar_certificate_id IS NULL OR webinar_certificate_id = '')""",
+                {'c': cert_id, 'e': email.strip().lower(), 't': t},
+            )
+        return True
+    except Exception:  # noqa: BLE001
+        return False

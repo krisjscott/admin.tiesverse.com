@@ -1,56 +1,24 @@
 import { useContext } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { LogOut, Menu, Moon, Settings, Sun } from 'lucide-react';
+import { ArrowLeft, Menu } from 'lucide-react';
 import { AuthContext } from '../../context/AuthContext';
-import { ThemeContext } from '../../context/ThemeContext';
-import { usePermissions } from '../../context/PermissionContext';
+import NotificationsBell from './NotificationsBell';
 
-const Navbar = ({ activePortal, setActivePortal, setIsSidebarOpen }) => {
-  const { user, profile, logoutUser } = useContext(AuthContext);
-  const { theme, toggleTheme } = useContext(ThemeContext);
-  const { hasAnyPermission, isSuperuser } = usePermissions();
+/* The topbar carries only where you are: a way back, and who is greeted.
+ *
+ * Everything that used to sit on the right has a better home. Mail is the
+ * floating button at the bottom right; theme, account settings and log out are
+ * in the sidebar's profile menu; search is ⌘K, which is where people who use
+ * it were reaching for it anyway.
+ */
+const Navbar = ({ setIsSidebarOpen }) => {
+  const { user, profile } = useContext(AuthContext);
   const navigate = useNavigate();
 
-  const portals = [
-    {
-      key: 'tiesverse',
-      label: 'Tiesverse Portal',
-      show: hasAnyPermission([
-        'view_event', 'add_event', 'change_event', 'delete_event',
-        'view_article', 'add_article', 'change_article', 'delete_article',
-        'view_youtubevideo', 'view_workshop', 'view_teammember', 'view_guest',
-      ]),
-    },
-    {
-      key: 'career',
-      label: 'Career Portal',
-      show: hasAnyPermission([
-        'view_position', 'add_position', 'change_position', 'delete_position',
-        'view_enrollment', 'view_offerletter',
-      ]),
-    },
-    {
-      key: 'webinar',
-      label: 'Webinar Portal',
-      show: hasAnyPermission([
-        'view_webinarevent', 'add_webinarevent', 'change_webinarevent',
-        'view_registrationform', 'view_calendarevent',
-      ]),
-    },
-    { key: 'certificates', label: 'Certificate Generator', show: isSuperuser },
-    { key: 'accounts', label: 'Users & Permissions', show: isSuperuser },
-  ];
-
   const displayName = profile?.display_name || user?.username || 'Admin';
-  const visiblePortals = portals
-    .filter((portal) => portal.show)
-    .sort((a, b) => Number(b.key === activePortal) - Number(a.key === activePortal));
-  const initials = displayName
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase())
-    .join('');
+  const firstName = displayName.split(/\s+/)[0];
+  const hour = new Date().getHours();
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
 
   return (
     <header className="portal-topbar">
@@ -63,34 +31,35 @@ const Navbar = ({ activePortal, setActivePortal, setIsSidebarOpen }) => {
         >
           <Menu size={22} />
         </button>
-        <nav className="portal-switcher" aria-label="Switch portal">
-          {visiblePortals.map((portal) => (
-            <button
-              type="button"
-              key={portal.key}
-              className={activePortal === portal.key ? 'is-active' : ''}
-              onClick={() => setActivePortal(portal.key)}
-            >
-              {portal.label}
-            </button>
-          ))}
-        </nav>
+        <button
+          type="button"
+          onClick={() => navigate(-1)}
+          aria-label="Go back"
+          title="Back to the previous page"
+          className="topbar-nav-btn"
+          style={navBtn}
+        >
+          <ArrowLeft size={19} />
+        </button>
+        <span className="portal-topbar-title">{greeting}, {firstName}</span>
       </div>
-
+      {/* Mentions, DMs and project events were being written to a table no
+          screen ever showed — the bell existed but was mounted nowhere
+          (integration audit, gap G1). It polls once a minute, only while the
+          tab is visible, and the server answers an empty 304 when nothing
+          changed. */}
       <div className="portal-topbar-actions">
-        <button type="button" onClick={() => navigate('/accounts/settings')} aria-label="Profile settings" title="Settings">
-          <Settings size={19} />
-        </button>
-        <button type="button" onClick={toggleTheme} aria-label="Toggle theme" title={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}>
-          {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
-        </button>
-        <span className="portal-user-avatar" title={displayName}>{initials || 'TV'}</span>
-        <button type="button" onClick={logoutUser} aria-label="Log out" title="Log out">
-          <LogOut size={18} />
-        </button>
+        <NotificationsBell />
       </div>
     </header>
   );
+};
+
+const navBtn = {
+  display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+  width: 36, height: 36, borderRadius: 10, cursor: 'pointer',
+  border: '1px solid var(--outline-variant)', background: 'transparent',
+  color: 'var(--text-muted)', flex: 'none',
 };
 
 export default Navbar;

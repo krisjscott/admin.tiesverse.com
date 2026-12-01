@@ -1,239 +1,544 @@
+/* ============================================================================
+   Tiesverse Login — soft frosted glass + a "liquid" gooey CTA
+   Warm 3D-ish organic backdrop, an orange sun glowing THROUGH the frosted glass,
+   pill inputs, and an orange pill fused with an arrow-droplet (SVG goo filter).
+   ========================================================================== */
+
 .login-page {
   position: relative;
   display: grid;
   min-height: 100vh;
+  min-height: 100dvh;
   overflow: hidden;
   place-items: center;
   padding: 32px 24px;
-  background: #f7f9fb;
-  color: #191c1e;
+  background: linear-gradient(165deg, #fbf1e6 0%, #f6e5d3 55%, #f1dbc4 100%);
+  color: #2a1d14;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
 }
 
+/* whisper-fine grain */
+.login-page::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 3;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E") repeat;
+  background-size: 160px 160px;
+  opacity: 0.035;
+  mix-blend-mode: multiply;
+}
+
+/* ---- soft organic backdrop (out-of-focus cream forms) -------------------- */
 .login-ambient {
   position: fixed;
   inset: 0;
-  background:
-    radial-gradient(circle at 50% 44%, rgba(79, 70, 229, 0.075), transparent 34%),
-    radial-gradient(circle at 18% 82%, rgba(195, 192, 255, 0.16), transparent 24%);
+  z-index: 0;
   pointer-events: none;
+  background:
+    radial-gradient(30% 32% at 15% 18%, #ffffff, rgba(255, 255, 255, 0) 68%),
+    radial-gradient(34% 40% at 86% 22%, #fceada, rgba(252, 234, 218, 0) 70%),
+    radial-gradient(44% 48% at 80% 84%, #f0d7bb, rgba(240, 215, 187, 0) 72%),
+    radial-gradient(30% 36% at 10% 86%, #ffffff, rgba(255, 255, 255, 0) 70%),
+    radial-gradient(60% 60% at 48% 52%, #fdeede, rgba(253, 238, 222, 0) 76%);
+  filter: blur(10px) saturate(106%);
 }
 
+/* ---- layout -------------------------------------------------------------- */
 .login-shell {
   position: relative;
   z-index: 1;
-  width: min(100%, 440px);
+  width: min(100%, 420px);
 }
 
 .login-brand {
   display: flex;
-  align-items: center;
   flex-direction: column;
-  margin-bottom: 28px;
+  align-items: center;
+  margin-bottom: 16px;
   text-align: center;
 }
-
-.login-brand img {
-  width: 58px;
-  height: 58px;
-  margin-bottom: 15px;
-  border-radius: 13px;
-  box-shadow: 0 8px 22px rgba(53, 37, 205, 0.14);
-}
-
-.login-brand h1 {
+.login-wordmark {
   margin: 0;
-  color: #191c1e;
-  font-family: 'Hanken Grotesk', 'Inter', sans-serif;
-  font-size: 30px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.2;
 }
 
+/* ---- frosted glass panel (translucent — the backdrop shows through) ------ */
 .login-card {
-  padding: 37px 38px 40px;
-  border: 1px solid #d8dce2;
-  border-radius: 15px;
-  background: #fff;
-  box-shadow: 0 18px 45px rgba(25, 28, 30, 0.09), 0 3px 8px rgba(25, 28, 30, 0.04);
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 24px 28px 26px;
+  border-radius: 28px;
+  border: 1px solid rgba(255, 255, 255, 0.75);
+  background: rgba(255, 250, 244, 0.42);
+  -webkit-backdrop-filter: blur(26px) saturate(165%);
+  backdrop-filter: blur(26px) saturate(165%);
+  box-shadow:
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.9),
+    inset 0 -1px 0 0 rgba(255, 180, 120, 0.12),
+    0 34px 70px -26px rgba(150, 82, 24, 0.34),
+    0 12px 28px -14px rgba(150, 82, 24, 0.22);
+  animation: card-in 720ms cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+.login-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(120% 82% at 18% -14%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 46%);
+}
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(16px) scale(0.985); }
+  to   { opacity: 1; transform: translateY(0) scale(1); }
 }
 
-.login-card-heading {
-  margin-bottom: 31px;
-  text-align: center;
-}
-
+.login-card-heading { margin-bottom: 16px; text-align: center; }
 .login-card-heading h2 {
   margin: 0;
-  color: #3525cd;
-  font-family: 'Hanken Grotesk', 'Inter', sans-serif;
-  font-size: 23px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: #241811;
 }
-
 .login-card-heading p {
   margin: 5px 0 0;
-  color: #626873;
-  font-size: 13px;
+  font-size: 12.5px;
+  color: #9c8069;
 }
 
+/* ---- messages ------------------------------------------------------------ */
 .login-message {
-  margin: -13px 0 20px;
-  padding: 10px 12px;
-  border: 1px solid;
-  border-radius: 8px;
-  font-size: 12px;
+  margin: -4px 0 18px;
+  padding: 10px 13px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  font-size: 12.5px;
   line-height: 1.45;
   text-align: center;
 }
-
 .login-message.is-notice {
-  border-color: #cad7ff;
-  background: #eef3ff;
-  color: #334b99;
+  border-color: rgba(254, 122, 0, 0.28);
+  background: rgba(255, 154, 61, 0.16);
+  color: #b8560a;
 }
-
 .login-message.is-error {
-  border-color: #ffc5bf;
-  background: #fff0ee;
-  color: #a7141f;
+  border-color: rgba(220, 60, 40, 0.3);
+  background: rgba(255, 90, 70, 0.14);
+  color: #b62d1c;
 }
 
-.login-form {
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
-}
-
-.login-field {
-  display: block;
-}
-
+/* ---- form: pill inputs --------------------------------------------------- */
+.login-form { display: flex; flex-direction: column; gap: 12px; }
 .login-field > span {
   display: block;
-  margin: 0 0 7px 4px;
-  color: #565b66;
-  font-family: 'JetBrains Mono', monospace;
+  margin: 0 0 6px 4px;
   font-size: 10px;
-  font-weight: 600;
-  letter-spacing: 0.045em;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: #b0937b;
 }
-
 .login-input {
   display: flex;
-  min-height: 49px;
+  min-height: 46px;
   align-items: center;
-  border: 1px solid #c7cbd2;
-  border-radius: 9px;
-  background: #f7f9fb;
-  color: #737986;
-  transition: border-color 160ms ease, box-shadow 160ms ease, background 160ms ease;
+  border-radius: 999px;                       /* full pill */
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  background: rgba(255, 255, 255, 0.5);
+  box-shadow: inset 0 1px 2px rgba(150, 100, 50, 0.06), 0 1px 0 rgba(255, 255, 255, 0.5);
+  color: #2a1d14;
+  transition: border-color 180ms ease, box-shadow 220ms ease, background 180ms ease;
 }
-
 .login-input:focus-within {
-  border-color: #3525cd;
-  background: #fff;
-  box-shadow: 0 0 0 3px rgba(53, 37, 205, 0.09);
+  border-color: rgba(254, 122, 0, 0.55);
+  background: rgba(255, 255, 255, 0.78);
+  box-shadow: 0 0 0 3px rgba(254, 122, 0, 0.13), 0 6px 18px -6px rgba(254, 122, 0, 0.3);
 }
-
 .login-input > svg {
   flex: 0 0 auto;
-  margin-left: 14px;
+  margin-left: 18px;
+  color: #c3a891;
+  transition: color 180ms ease;
 }
-
+.login-input:focus-within > svg { color: #fe7a00; }
 .login-input input {
   width: 100%;
   min-width: 0;
-  padding: 12px 13px 12px 10px;
+  padding: 13px 16px 13px 12px;
   border: 0;
   outline: 0;
   background: transparent;
-  color: #191c1e;
-  font-size: 14px;
+  color: #241811;
+  font-size: 14.5px;
+  font-family: inherit;
 }
-
-.login-input input::placeholder {
-  color: #9b9faa;
-}
-
+.login-input input::placeholder { color: #c4ad99; }
 .login-password-toggle {
   display: grid;
-  width: 44px;
-  height: 47px;
-  flex: 0 0 44px;
+  width: 48px;
+  height: 48px;
+  flex: 0 0 48px;
   place-items: center;
   border: 0;
   background: transparent;
-  color: #6e7480;
+  color: #c3a891;
   cursor: pointer;
-  transition: color 150ms ease;
+  transition: color 160ms ease;
 }
+.login-password-toggle:hover { color: #fe7a00; }
 
-.login-password-toggle:hover {
-  color: #3525cd;
-}
-
+/* ---- clean orange pill CTA ----------------------------------------------- */
 .login-submit {
+  position: relative;
+  overflow: hidden;
   display: flex;
-  min-height: 51px;
   align-items: center;
-  justify-content: center;
-  gap: 9px;
+  justify-content: space-between;
+  width: 100%;
+  height: 50px;
   margin-top: 4px;
+  padding: 0 8px 0 26px;
   border: 0;
-  border-radius: 9px;
-  background: #3525cd;
-  box-shadow: 0 8px 19px rgba(53, 37, 205, 0.21);
-  color: #fff;
+  border-radius: 25px;
+  background: linear-gradient(180deg, #ff9a3d 0%, #fe7a00 56%, #ef6f00 100%);
+  color: #ffffff;
   cursor: pointer;
-  font-family: 'Hanken Grotesk', 'Inter', sans-serif;
-  font-size: 16px;
-  font-weight: 700;
-  transition: transform 160ms ease, background 160ms ease, box-shadow 160ms ease;
+  font-size: 15.5px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 1px rgba(150, 62, 0, 0.26);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.45),
+    inset 0 -1px 0 rgba(150, 62, 0, 0.2),
+    0 14px 30px -10px rgba(254, 122, 0, 0.55);
+  transition: transform 180ms cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 180ms ease, filter 180ms ease;
 }
-
+/* top sheen */
+.login-submit::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto 0;
+  height: 55%;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.32), rgba(255, 255, 255, 0));
+  pointer-events: none;
+}
+.login-submit-label { position: relative; }
+.login-submit-arrow {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  flex: 0 0 40px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.22);
+  color: #ffffff;
+}
 .login-submit:hover:not(:disabled) {
   transform: translateY(-1px);
-  background: #291ba9;
-  box-shadow: 0 11px 25px rgba(53, 37, 205, 0.27);
+  filter: brightness(1.04);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    inset 0 -1px 0 rgba(150, 62, 0, 0.2),
+    0 18px 38px -10px rgba(254, 122, 0, 0.62);
 }
+.login-submit:active:not(:disabled) { transform: scale(0.985); }
+.login-submit:disabled { cursor: wait; opacity: 0.8; }
 
-.login-submit:active:not(:disabled) {
-  transform: scale(0.985);
+.login-forgot {
+  display: block;
+  margin-top: 12px;
+  text-align: center;
+  font-size: 13px;
+  font-weight: 600;
+  color: #e06a00;
+  text-decoration: none;
+  transition: color 150ms ease;
 }
+.login-forgot:hover { color: #fe7a00; }
 
-.login-submit:disabled {
-  cursor: wait;
-  opacity: 0.72;
-}
+.login-spinner { animation: login-spin 800ms linear infinite; }
+@keyframes login-spin { to { transform: rotate(360deg); } }
 
-.login-spinner {
-  animation: login-spin 800ms linear infinite;
-}
-
-@keyframes login-spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-
+/* ---- responsive ---------------------------------------------------------- */
 @media (max-width: 520px) {
-  .login-page {
-    align-items: start;
-    overflow-y: auto;
-    padding: 40px 16px 24px;
-  }
+  .login-page { align-items: start; overflow-y: auto; padding: 44px 16px 28px; }
+  .login-brand { margin-bottom: 20px; }
+  .login-brand h1 { font-size: 26px; }
+  .login-card { padding: 26px 20px 28px; border-radius: 24px; }
+  .login-orb { width: 260px; height: 260px; }
+}
 
-  .login-brand {
-    margin-bottom: 22px;
-  }
+/* ---- reduced motion ------------------------------------------------------ */
+@media (prefers-reduced-motion: reduce) {
+  .login-card { animation: none; }
+}
 
-  .login-brand h1 {
-    font-size: 26px;
-  }
+/* ══════════════════════════════════════════════════════════════════════════
+   HQ SIGN IN — the two-panel card, matching TIES Mail.
 
-  .login-card {
-    padding: 30px 22px 32px;
+   Namespaced `hq-` throughout on purpose: this stylesheet is shared with
+   ForgotPassword and ResetPassword, which still use the frosted-glass
+   `.login-card` / `.login-shell` above. Re-defining those would have
+   silently broken both pages.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Overrides the warm gradient the shared .login-page sets, and drops its
+   fixed grain overlay — the card is meant to sit on plain white. */
+/* place-items:center from the shared .login-page would pin a too-tall card to
+   the middle and crop both ends. `safe` centres only while there is room and
+   falls back to start-aligned once there is not, so nothing is ever cut off
+   the top — and the page scrolls to reach the rest. */
+.hq-login-page {
+  background: #ffffff;
+  padding: 32px;
+  overflow-y: auto;
+  place-items: safe center;
+  align-content: safe center;
+}
+.hq-login-page::after { content: none; }
+
+/* Not equal panes: the artwork takes the larger share (≈42/58), which is what
+   keeps the shrine readable at card size. */
+.hq-login {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 42fr) minmax(0, 58fr);
+  width: 100%;
+  max-width: 920px;
+  /* Grows with its content rather than being pinned to a number. The form is
+     taller than it looks — the captcha alone adds ~65px — so a fixed height
+     clipped the logo and the footer link the moment the window got short.
+     Deliberately NO max-height: capping it at the viewport is what forced the
+     form to squeeze and lose its footer on a short window. Past that point the
+     page scrolls instead, which costs a scroll and loses nothing. */
+  min-height: min(604px, calc(100vh - 64px));
+  background: #ffffff;
+  border: 1px solid #e6e6e9;
+  border-radius: 24px;
+  overflow: hidden;
+  box-shadow:
+    0 1px 2px rgba(16, 24, 40, .04),
+    0 12px 32px -8px rgba(16, 24, 40, .12),
+    0 40px 72px -24px rgba(16, 24, 40, .18);
+}
+
+/* Optically centred rather than mathematically — the extra bottom padding is
+   what makes it read as balanced once the eye weighs the logo. */
+/* `safe center` again: centred while it fits, top-aligned once it does not,
+   so the logo is never pushed off the top of its own pane. No overflow of its
+   own — the pane pushes the card taller and the PAGE scrolls, rather than the
+   form hiding its own footer behind an inner scrollbar nobody notices. */
+.hq-login-form-pane {
+  display: grid;
+  justify-items: center;
+  align-content: safe center;
+  padding: 32px 32px 36px;
+  min-width: 0;
+}
+.hq-login-form {
+  width: 100%;
+  max-width: 336px;
+  display: grid;
+  gap: 15px;
+}
+
+/* Sized by width; the height follows the mark's own proportions. */
+.hq-login-brand {
+  width: 132px;
+  height: auto;
+  display: block;
+  margin-bottom: 14px;
+}
+
+.hq-login-heading h1 {
+  margin: 0 0 6px;
+  font-size: 30px;
+  font-weight: 700;
+  letter-spacing: -.02em;
+  color: #111827;
+}
+.hq-login-heading p {
+  margin: 0;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: #6b7280;
+}
+
+.hq-login-field { display: grid; gap: 7px; }
+.hq-login-field > span:first-child {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #374151;
+}
+.hq-login-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #9ca3af;
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+.hq-login-input:hover { border-color: #dcdfe4; }
+.hq-login-input:focus-within {
+  border-color: #fe7a00;
+  box-shadow: 0 0 0 3px rgba(254, 122, 0, .08);
+}
+.hq-login-input > svg { flex: none; color: #9ca3af; transition: color 160ms ease; }
+.hq-login-input:focus-within > svg { color: #fe7a00; }
+/* index.css styles every input globally — cream fill, its own border and a
+   focus ring. Inside this card the wrapper draws all of that, so the input
+   itself must be stripped bare or the two stack into a double outline.
+   The :not() chain mirrors that global selector's specificity so this wins on
+   the cascade rather than by !important. */
+.hq-login-input input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]),
+.hq-login-input input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]):not([type="file"]):not([type="submit"]):not([type="button"]):focus {
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  outline: 0;
+  box-shadow: none;
+  /* 16px stops iOS zooming the page on focus. */
+  font-size: 16px;
+  font-family: inherit;
+  color: #111827;
+}
+.hq-login-input input::placeholder { color: #9ca3af; font-size: 14px; }
+.hq-login-eye {
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+  color: #9ca3af;
+  transition: color 120ms ease;
+}
+.hq-login-eye:hover { color: #374151; }
+
+.hq-login-submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 46px;
+  margin-top: 2px;
+  border: 0;
+  border-radius: 10px;
+  background: #fe7a00;
+  color: #fff;
+  font-family: inherit;
+  font-size: 14.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 160ms ease, opacity 160ms ease;
+}
+.hq-login-submit:hover:not(:disabled) { background: #e86e00; }
+.hq-login-submit:disabled { opacity: .55; cursor: not-allowed; }
+.hq-login-spinner { animation: hq-login-spin 1s linear infinite; }
+@keyframes hq-login-spin { to { transform: rotate(360deg); } }
+
+.hq-login-help {
+  margin: 0;
+  text-align: center;
+  font-size: 12.5px;
+  color: #6b7280;
+}
+.hq-login-help a { color: #fe7a00; font-weight: 500; text-decoration: none; }
+.hq-login-help a:hover { text-decoration: underline; }
+.hq-login-help-sep { margin: 0 6px; color: #c2c2c6; }
+
+.hq-login-message {
+  padding: 10px 12px;
+  border-radius: 10px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.hq-login-message.is-error { background: rgba(192, 38, 38, .08); color: #c02626; }
+.hq-login-message.is-notice { background: rgba(254, 122, 0, .08); color: #b45309; }
+
+/* The art pane. The image is cropped to the Trimurti already, so it only ever
+   needs to cover; the gradient keeps the copy legible over the bright stone. */
+.hq-login-art {
+  position: relative;
+  overflow: hidden;
+  background: #2a1405;
+}
+.hq-login-art > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+}
+.hq-login-art::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(20, 9, 2, .34) 0%, rgba(20, 9, 2, 0) 38%),
+    linear-gradient(0deg, rgba(20, 9, 2, .72) 0%, rgba(20, 9, 2, 0) 46%);
+}
+/* The headline sits top-left; the blurb anchors the bottom. */
+.hq-login-art-copy {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  padding: 38px 40px;
+  color: #fff;
+  display: grid;
+  gap: 16px;
+  align-content: space-between;
+}
+.hq-login-art-copy h2 {
+  margin: 0;
+  font-size: clamp(26px, 2.6vw, 34px);
+  line-height: 1.16;
+  font-weight: 700;
+  letter-spacing: -.022em;
+  text-shadow: 0 2px 18px rgba(20, 9, 2, .45);
+}
+.hq-login-art-copy p {
+  margin: 0;
+  max-width: 40ch;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: rgba(255, 255, 255, .92);
+  text-shadow: 0 1px 10px rgba(20, 9, 2, .5);
+}
+
+/* The artwork is decorative, so below 900px it is dropped rather than
+   squeezed — a letterboxed sliver of a cave carries none of its meaning. */
+@media (max-width: 900px) {
+  .hq-login { grid-template-columns: 1fr; max-width: 460px; height: auto; }
+  .hq-login-art { display: none; }
+  .hq-login-form-pane { padding: 40px 32px; }
+}
+@media (max-width: 560px) {
+  /* On a phone the frame stops earning its margin: the card goes full-bleed
+     and the page behind it disappears. */
+  .hq-login-page { padding: 0; }
+  .hq-login {
+    max-width: none;
+    min-height: 100vh;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+    box-shadow: none;
   }
+  .hq-login-form-pane { padding: 28px 20px; align-content: center; }
+  .hq-login-heading h1 { font-size: 26px; }
 }

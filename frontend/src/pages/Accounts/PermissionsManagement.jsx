@@ -1,19 +1,30 @@
 import React, { useState, useEffect, useContext } from 'react';
 import axios from 'axios';
 import { AuthContext } from '../../context/AuthContext';
+import { usePermissions } from '../../context/PermissionContext';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000';
-import { Save, RefreshCw, Shield, Check, User as UserIcon, Settings, X as XIcon } from 'lucide-react';
+import { Save, RefreshCw, Shield, Check, User as UserIcon, Settings, X as XIcon, Users } from 'lucide-react';
 
 const PermissionsManagement = () => {
   const { authTokens } = useContext(AuthContext);
+  const { isSuperuser, hasPermission } = usePermissions();
+
+  // Team lead mode: can delegate but not a superuser
+  const isDelegateMode = !isSuperuser && hasPermission('can_delegate_permissions');
+
   const [users, setUsers] = useState([]);
   const [availablePermissions, setAvailablePermissions] = useState([]);
   const [userPerms, setUserPerms] = useState({});
+  const [groupPerms, setGroupPerms] = useState({});   // role/group-inherited (read-only)
   const [saving, setSaving] = useState(null);
   const [loading, setLoading] = useState(true);
   const [toast, setToast] = useState({ show: false, message: '', type: 'success' });
   const [selectedUser, setSelectedUser] = useState(null);
+  // Real names from the crew directory (logins are just emails), and the
+  // search box: 79 accounts is too many to scroll through by address.
+  const [names, setNames] = useState({});
+  const [query, setQuery] = useState('');
   
   // State for the pop-up modal
   const [activeModal, setActiveModal] = useState(null); // { appLabel, modelName, perms }
@@ -30,16 +41,39 @@ const PermissionsManagement = () => {
   const fetchData = async () => {
     setLoading(true);
     try {
+      const usersUrl = isDelegateMode
+        ? `${API_URL}/api/accounts/team-members-for-delegation/`
+        : `${API_URL}/api/accounts/users/`;
+      const permsUrl = isDelegateMode
+        ? `${API_URL}/api/accounts/delegatable-permissions/`
+        : `${API_URL}/api/accounts/permissions/`;
+
       const [usersRes, permsRes] = await Promise.all([
-        axios.get(`${API_URL}/api/accounts/users/`, { headers }),
-        axios.get(`${API_URL}/api/accounts/permissions/`, { headers }),
+        axios.get(usersUrl, { headers }),
+        axios.get(permsUrl, { headers }),
       ]);
-      const staffUsers = usersRes.data.filter(u => !u.is_superuser);
+      const staffUsers = (usersRes.data || []).filter(u => !u.is_superuser);
       setUsers(staffUsers);
-      setAvailablePermissions(permsRes.data);
-      const permMap = {};
-      staffUsers.forEach(u => { permMap[u.id] = new Set(u.user_permissions || []); });
+      // Names, best effort: the directory is a separate call and must not
+      // stop the page from loading if it is slow or refused.
+      axios.get(`${API_URL}/api/career/onboarding/`, { headers })
+        .then((res) => {
+          const map = {};
+          (Array.isArray(res.data) ? res.data : (res.data?.results || [])).forEach((m) => {
+            const em = String(m.candidate_email || '').trim().toLowerCase();
+            if (em && m.candidate_name && !map[em]) map[em] = m.candidate_name;
+          });
+          setNames(map);
+        })
+        .catch(() => {});
+      setAvailablePermissions(permsRes.data || []);
+      const permMap = {}, groupMap = {};
+      staffUsers.forEach(u => {
+        permMap[u.id] = new Set(u.user_permissions || []);
+        groupMap[u.id] = new Set(u.group_permissions || []);   // inherited from role
+      });
       setUserPerms(permMap);
+      setGroupPerms(groupMap);
       if (staffUsers.length > 0 && !selectedUser) setSelectedUser(staffUsers[0].id);
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -56,23 +90,66 @@ const PermissionsManagement = () => {
   }, {});
 
   const friendlyModelNames = {
-    'event': 'Events', 'article': 'Articles', 'youtubevideo': 'YouTube Videos',
-    'workshop': 'Workshops', 'teammember': 'Team Members', 'guest': 'Guests',
-    'position': 'Positions', 'enrollment': 'Applications', 'offerletter': 'Offer Letters',
-    'webinarevent': 'Webinar Events', 'registrationform': 'Registrations',
+    // Tiesverse
+    'event': 'Events',
+    'article': 'Articles',
+    'department': 'Departments',
+    'youtubevideo': 'YouTube Videos',
+    'workshop': 'Workshops',
+    'teammember': 'Team Members',
+    'guest': 'Guests',
+    // Career Portal
+    'position': 'Positions',
+    'enrollment': 'Applications',
+    'offerletter': 'Offer Letters',
+    'onboardingsubmission': 'Onboarding / Team Members',
+    'memberaccount': 'Member Accounts',
+    'documentauditlog': 'Document Audit Logs',
+    // HR Portal
+    'hrdepartment': 'HR Departments',
+    'attendancerecord': 'Attendance',
+    'leaverequest': 'Leave Requests',
+    'asset': 'Assets',
+    'task': 'Tasks',
+    // Accounts (special delegation permission)
+    'userprofile': 'Delegation Access',
+    // Webinar
+    'webinarevent': 'Webinar Events',
+    'registrationform': 'Registrations',
     'eventregistration': 'Webinars & Workshops',
     'calendarevent': 'Calendar Events',
+    'eventspeaker': 'Speakers',
+    'coupon': 'Coupons',
+    'eventformquestion': 'Form Questions',
   };
   const friendlyAppNames = {
-    'tiesverse_app': 'Tiesverse Portal', 'career_app': 'Career Portal', 'webinar_app': 'Webinar Portal',
+    'tiesverse_app': 'Tiesverse Portal',
+    'career_app': 'Career & HR Portal',
+    'webinar_app': 'Webinar Portal',
+    'accounts_app': 'Admin Access',
   };
   const appColors = {
-    'tiesverse_app': '#8B5CF6', 'career_app': '#3B82F6', 'webinar_app': '#10B981',
+    'tiesverse_app': '#8B5CF6',
+    'career_app': '#3B82F6',
+    'webinar_app': '#10B981',
+    'accounts_app': '#F59E0B',
   };
+
+  // Models that belong to the HR Portal section within career_app
+  const hrModels = new Set(['hrdepartment', 'attendancerecord', 'leaverequest', 'asset', 'task', 'memberaccount', 'documentauditlog']);
   const actionLabels = { 'view': 'View', 'add': 'Add', 'change': 'Edit', 'delete': 'Delete' };
   const actionColors = { 'view': '#3B82F6', 'add': '#10B981', 'change': '#F59E0B', 'delete': '#EF4444' };
 
+  // A permission is GRANTED if the user has it directly OR inherits it from their
+  // role/group. INHERITED = comes from the role only (shown checked but read-only,
+  // since it's managed via the role, not per-user).
+  const isGranted = (userId, codename) =>
+    !!(userPerms[userId]?.has(codename) || groupPerms[userId]?.has(codename));
+  const isInherited = (userId, codename) =>
+    !!(groupPerms[userId]?.has(codename) && !userPerms[userId]?.has(codename));
+
   const togglePermission = (userId, codename) => {
+    if (isInherited(userId, codename)) return;   // role default — can't toggle per-user
     setUserPerms(prev => {
       const updated = { ...prev };
       const set = new Set(updated[userId]);
@@ -83,18 +160,20 @@ const PermissionsManagement = () => {
   };
 
   const toggleAllForModel = (userId, perms) => {
+    const editable = perms.filter(p => !isInherited(userId, p.codename));
     setUserPerms(prev => {
       const updated = { ...prev };
       const set = new Set(updated[userId]);
-      const allChecked = perms.every(p => set.has(p.codename));
-      perms.forEach(p => allChecked ? set.delete(p.codename) : set.add(p.codename));
+      const allChecked = editable.every(p => set.has(p.codename));
+      editable.forEach(p => allChecked ? set.delete(p.codename) : set.add(p.codename));
       updated[userId] = set;
       return updated;
     });
   };
 
   const toggleAllForApp = (userId, appLabel) => {
-    const allPerms = Object.values(groupedByApp[appLabel] || {}).flat();
+    const allPerms = Object.values(groupedByApp[appLabel] || {}).flat()
+      .filter(p => !isInherited(userId, p.codename));
     setUserPerms(prev => {
       const updated = { ...prev };
       const set = new Set(updated[userId]);
@@ -109,7 +188,10 @@ const PermissionsManagement = () => {
     setSaving(userId);
     try {
       const permsList = Array.from(userPerms[userId] || []);
-      await axios.patch(`${API_URL}/api/accounts/users/${userId}/`, { permissions: permsList }, { headers });
+      const url = isDelegateMode
+        ? `${API_URL}/api/accounts/users/${userId}/delegate/`
+        : `${API_URL}/api/accounts/users/${userId}/`;
+      await axios.patch(url, { permissions: permsList }, { headers });
       showToast('Permissions saved successfully!');
     } catch (error) {
       console.error("Error saving permissions:", error);
@@ -118,12 +200,20 @@ const PermissionsManagement = () => {
     setSaving(null);
   };
 
-  const getPermCount = (userId) => (userPerms[userId]?.size || 0);
+  const getPermCount = (userId) => availablePermissions.filter(p => isGranted(userId, p.codename)).length;
+
+  // The person, not the login: directory name → profile display name → username.
+  const displayName = (u) => names[String(u.email || '').toLowerCase()]
+    || u.profile?.display_name || u.username || u.email || '';
+  const q = query.trim().toLowerCase();
+  const visibleUsers = users
+    .filter((u) => !q || [displayName(u), u.email, u.username].some((s) => String(s || '').toLowerCase().includes(q)))
+    .sort((a, b) => displayName(a).localeCompare(displayName(b), undefined, { sensitivity: 'base' }));
   const getTotalPerms = () => availablePermissions.length;
   const selectedUserObj = users.find(u => u.id === selectedUser);
 
   const getModelSummary = (userId, perms) => {
-    const active = perms.filter(p => userPerms[userId]?.has(p.codename)).length;
+    const active = perms.filter(p => isGranted(userId, p.codename)).length;
     if (active === 0) return { text: 'No Access', color: 'var(--text-muted)' };
     if (active === perms.length) return { text: 'Full Access', color: '#10B981' };
     return { text: `${active}/${perms.length} Permissions`, color: '#F59E0B' };
@@ -170,6 +260,11 @@ const PermissionsManagement = () => {
                 </h3>
                 <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>
                   Configuring access for <b>{selectedUserObj?.username}</b>
+                  {isDelegateMode && (
+                    <span style={{ marginLeft: '0.5rem', color: '#F59E0B', fontWeight: 600 }}>
+                      · Team Lead Mode
+                    </span>
+                  )}
                 </span>
               </div>
               <button onClick={() => setActiveModal(null)} style={styles.closeBtn}>
@@ -185,23 +280,27 @@ const PermissionsManagement = () => {
               <div style={styles.modalPills}>
                 {activeModal.perms.map(perm => {
                   const action = perm.codename.split('_')[0];
-                  const isActive = userPerms[selectedUser]?.has(perm.codename) || false;
+                  const isActive = isGranted(selectedUser, perm.codename);
+                  const inherited = isInherited(selectedUser, perm.codename);
                   const ac = actionColors[action] || 'var(--primary)';
                   return (
                     <button
                       key={perm.id}
                       onClick={() => togglePermission(selectedUser, perm.codename)}
+                      title={inherited ? 'Granted by this user’s role — managed via the role, not per-user' : ''}
                       style={{
                         ...styles.modalPill,
                         background: isActive ? ac : 'transparent',
                         borderColor: isActive ? ac : 'var(--border)',
                         color: isActive ? '#fff' : 'var(--text-main)',
+                        cursor: inherited ? 'not-allowed' : 'pointer',
+                        opacity: inherited ? 0.8 : 1,
                       }}
                     >
                       <span style={styles.modalCheckWrap}>
                         {isActive && <Check size={14} />}
                       </span>
-                      {actionLabels[action] || action}
+                      {actionLabels[action] || action}{inherited ? ' · role' : ''}
                     </button>
                   );
                 })}
@@ -213,7 +312,7 @@ const PermissionsManagement = () => {
                 onClick={() => toggleAllForModel(selectedUser, activeModal.perms)} 
                 style={styles.modalAllBtn}
               >
-                {activeModal.perms.every(p => userPerms[selectedUser]?.has(p.codename)) ? 'Revoke All' : 'Grant All'}
+                {activeModal.perms.every(p => isGranted(selectedUser, p.codename)) ? 'Revoke All' : 'Grant All'}
               </button>
               <button onClick={() => setActiveModal(null)} style={styles.modalDoneBtn}>
                 Done
@@ -223,15 +322,28 @@ const PermissionsManagement = () => {
         </div>
       )}
 
+      {/* ── Delegation Mode Banner ── */}
+      {isDelegateMode && (
+        <div style={styles.delegateBanner}>
+          <Users size={16} />
+          <div>
+            <strong>Team Lead Mode</strong> — You can only assign permissions you personally hold.
+            Permissions granted by admins outside your scope are preserved automatically.
+          </div>
+        </div>
+      )}
+
       {/* ── Page Header ── */}
       <div style={styles.header}>
         <div>
           <h1 style={styles.title}>
             <Shield size={26} style={{ color: 'var(--primary)' }} />
-            Permissions Management
+            {isDelegateMode ? 'Team Permissions' : 'Permissions Management'}
           </h1>
           <p style={styles.subtitle}>
-            Select a user on the left, then click the settings gear to configure module permissions.
+            {isDelegateMode
+              ? 'Manage permissions for your team members. You can only grant permissions you hold.'
+              : 'Select a user on the left, then click the settings gear to configure module permissions.'}
           </p>
         </div>
         <button onClick={fetchData} style={styles.refreshBtn}>
@@ -246,14 +358,46 @@ const PermissionsManagement = () => {
             No staff users found. Create staff users first from User Management.
           </p>
         </div>
+      ) : isDelegateMode && users.length === 0 ? (
+        <div style={styles.emptyState}>
+          <Users size={40} style={{ color: 'var(--text-muted)', marginBottom: '0.75rem' }} />
+          <p style={{ color: 'var(--text-muted)', fontSize: '1rem' }}>
+            No team members found in your department. Make sure your profile email matches your onboarding record.
+          </p>
+        </div>
       ) : (
-        <div style={styles.layout}>
+        <div style={styles.layout} className="pm-layout">
+          <style>{`
+            /* Narrow screens: the fixed 260px list beside a detail panel left
+               the panel cut off. Stack them, cap the list, let the detail
+               take the full width. */
+            @media (max-width: 900px) {
+              .pm-layout { flex-direction: column !important; height: auto !important; min-height: 0 !important; }
+              .pm-userlist { width: 100% !important; max-height: 44vh; }
+              .pm-detail { overflow: visible !important; }
+            }
+            /* !important: index.css's global input rule (a long :not() chain) outranks this class and was resetting the padding. */
+            .pm-search { width: 100%; padding: 0.55rem 0.75rem 0.55rem 2.1rem !important; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); color: var(--text-main); font: inherit; font-size: 0.85rem; }
+            .pm-search:focus { outline: none; border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,0.12); }
+          `}</style>
 
           {/* ── Left: User List ── */}
-          <div style={styles.userListWrap}>
-            <div style={styles.userListHeader}>Staff Users</div>
+          <div style={styles.userListWrap} className="pm-userlist">
+            <div style={styles.userListHeader}>Staff Users · {visibleUsers.length}{q ? ` of ${users.length}` : ''}</div>
+            <div style={{ padding: '0.6rem 0.6rem 0' }}>
+              <div style={{ position: 'relative' }}>
+                <Users size={14} style={{ position: 'absolute', left: '0.7rem', top: '50%', transform: 'translateY(-50%)', color: 'var(--text-muted)', pointerEvents: 'none' }} />
+                <input className="pm-search" type="search" placeholder="Search name or email…" value={query}
+                  onChange={(e) => setQuery(e.target.value)} aria-label="Search staff users" />
+              </div>
+            </div>
             <div style={styles.userList}>
-              {users.map(u => {
+              {visibleUsers.length === 0 && (
+                <div style={{ padding: '1rem 0.5rem', color: 'var(--text-muted)', fontSize: '0.85rem', textAlign: 'center' }}>
+                  Nobody matches “{query}”.
+                </div>
+              )}
+              {visibleUsers.map(u => {
                 const isSelected = selectedUser === u.id;
                 const count = getPermCount(u.id);
                 const total = getTotalPerms();
@@ -269,7 +413,7 @@ const PermissionsManagement = () => {
                     }}
                   >
                     <div style={styles.userCardTop}>
-                      <span style={styles.userName}>{u.username}</span>
+                      <span style={styles.userName}>{displayName(u)}</span>
                       <span style={{
                         ...styles.roleBadge,
                         background: u.is_staff ? 'rgba(59,130,246,0.15)' : 'rgba(148,163,184,0.1)',
@@ -290,14 +434,17 @@ const PermissionsManagement = () => {
           </div>
 
           {/* ── Right: Permission Detail ── */}
-          <div style={styles.detailWrap}>
+          <div style={{ ...styles.detailWrap, minWidth: 0 }} className="pm-detail">
             {selectedUserObj && (
               <>
                 <div style={styles.detailBanner}>
-                  <div>
+                  <div style={{ minWidth: 0 }}>
                     <span style={{ fontWeight: 700, fontSize: '1.05rem', color: 'var(--text-main)' }}>
-                      {selectedUserObj.username}
+                      {displayName(selectedUserObj)}
                     </span>
+                    {displayName(selectedUserObj) !== selectedUserObj.email && (
+                      <span style={{ color: 'var(--text-muted)', marginLeft: '0.6rem', fontSize: '0.8rem' }}>{selectedUserObj.email}</span>
+                    )}
                     <span style={{ color: 'var(--text-muted)', marginLeft: '0.75rem', fontSize: '0.8rem' }}>
                       {getPermCount(selectedUser)} permissions assigned
                     </span>
@@ -315,9 +462,44 @@ const PermissionsManagement = () => {
                 <div style={styles.sectionsWrap}>
                   {Object.entries(groupedByApp).map(([appLabel, models]) => {
                     const allPerms = Object.values(models).flat();
-                    const allChecked = allPerms.every(p => userPerms[selectedUser]?.has(p.codename));
-                    const someChecked = allPerms.some(p => userPerms[selectedUser]?.has(p.codename));
+                    const allChecked = allPerms.every(p => isGranted(selectedUser, p.codename));
+                    const someChecked = allPerms.some(p => isGranted(selectedUser, p.codename));
                     const color = appColors[appLabel] || 'var(--primary)';
+
+                    // Split career_app into two visual subsections
+                    const modelEntries = Object.entries(models);
+                    const careerModels = appLabel === 'career_app'
+                      ? modelEntries.filter(([mn]) => !hrModels.has(mn))
+                      : modelEntries;
+                    const hrModelEntries = appLabel === 'career_app'
+                      ? modelEntries.filter(([mn]) => hrModels.has(mn))
+                      : [];
+
+                    const renderModelRow = ([modelName, perms]) => {
+                      const summary = getModelSummary(selectedUser, perms);
+                      const orderedActions = ['view', 'add', 'change', 'delete'];
+                      const sortedPerms = [...perms].sort((a, b) => {
+                        const aA = a.codename.split('_')[0];
+                        const bA = b.codename.split('_')[0];
+                        return orderedActions.indexOf(aA) - orderedActions.indexOf(bA);
+                      });
+                      return (
+                        <div key={modelName} style={styles.modelRow}>
+                          <div style={styles.modelLeft}>
+                            <span style={styles.modelName}>{friendlyModelNames[modelName] || modelName}</span>
+                          </div>
+                          <div style={styles.modelRight}>
+                            <span style={{ ...styles.summaryText, color: summary.color }}>{summary.text}</span>
+                            <button
+                              onClick={() => setActiveModal({ appLabel, modelName, perms: sortedPerms })}
+                              style={styles.configBtn}
+                            >
+                              <Settings size={14} /> Configure
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    };
 
                     return (
                       <div key={appLabel} style={styles.appSection}>
@@ -328,7 +510,7 @@ const PermissionsManagement = () => {
                               {friendlyAppNames[appLabel] || appLabel}
                             </span>
                             <span style={{ fontSize: '0.75rem', color: 'var(--text-muted)' }}>
-                              ({allPerms.filter(p => userPerms[selectedUser]?.has(p.codename)).length}/{allPerms.length})
+                              ({allPerms.filter(p => isGranted(selectedUser, p.codename)).length}/{allPerms.length})
                             </span>
                           </div>
                           <button
@@ -344,38 +526,27 @@ const PermissionsManagement = () => {
                           </button>
                         </div>
 
-                        {Object.entries(models).map(([modelName, perms]) => {
-                          const summary = getModelSummary(selectedUser, perms);
-                          
-                          // FORCE ORDER: view, add, change, delete
-                          const orderedActions = ['view', 'add', 'change', 'delete'];
-                          const sortedPerms = [...perms].sort((a, b) => {
-                            const aAction = a.codename.split('_')[0];
-                            const bAction = b.codename.split('_')[0];
-                            return orderedActions.indexOf(aAction) - orderedActions.indexOf(bAction);
-                          });
+                        {/* Career section */}
+                        {careerModels.length > 0 && (
+                          <>
+                            {appLabel === 'career_app' && (
+                              <div style={styles.subSectionHeader}>
+                                <span style={{ color: '#3B82F6' }}>⬤</span> Career Portal
+                              </div>
+                            )}
+                            {careerModels.map(renderModelRow)}
+                          </>
+                        )}
 
-                          return (
-                            <div key={modelName} style={styles.modelRow}>
-                              <div style={styles.modelLeft}>
-                                <span style={styles.modelName}>
-                                  {friendlyModelNames[modelName] || modelName}
-                                </span>
-                              </div>
-                              <div style={styles.modelRight}>
-                                <span style={{ ...styles.summaryText, color: summary.color }}>
-                                  {summary.text}
-                                </span>
-                                <button
-                                  onClick={() => setActiveModal({ appLabel, modelName, perms: sortedPerms })}
-                                  style={styles.configBtn}
-                                >
-                                  <Settings size={14} /> Configure
-                                </button>
-                              </div>
+                        {/* HR section (career_app only) */}
+                        {hrModelEntries.length > 0 && (
+                          <>
+                            <div style={styles.subSectionHeader}>
+                              <span style={{ color: '#10B981' }}>⬤</span> HR Portal
                             </div>
-                          );
-                        })}
+                            {hrModelEntries.map(renderModelRow)}
+                          </>
+                        )}
                       </div>
                     );
                   })}
@@ -391,6 +562,12 @@ const PermissionsManagement = () => {
 
 /* ─── Styles Object ─── */
 const styles = {
+  delegateBanner: {
+    display: 'flex', alignItems: 'flex-start', gap: '0.6rem',
+    padding: '0.75rem 1.1rem', borderRadius: '10px', marginBottom: '1rem',
+    background: 'rgba(245,158,11,0.12)', border: '1px solid rgba(245,158,11,0.35)',
+    color: '#92400e', fontSize: '0.82rem', lineHeight: 1.4,
+  },
   loadingWrap: {
     display: 'flex', justifyContent: 'center', alignItems: 'center',
     height: '50vh', flexDirection: 'column', gap: '0.75rem',
@@ -507,6 +684,16 @@ const styles = {
   grantAllBtn: {
     padding: '5px 14px', borderRadius: '6px', border: '1px solid var(--border)',
     cursor: 'pointer', fontSize: '0.75rem', fontWeight: 600, transition: 'all 0.2s',
+  },
+
+  /* ── Sub-section divider inside an app block ── */
+  subSectionHeader: {
+    padding: '0.5rem 1.2rem',
+    fontSize: '0.72rem', fontWeight: 700, textTransform: 'uppercase',
+    letterSpacing: '0.08em', color: 'var(--text-muted)',
+    background: 'rgba(0,0,0,0.04)',
+    borderBottom: '1px solid var(--border)',
+    display: 'flex', alignItems: 'center', gap: '0.5rem',
   },
 
   /* ── Model Row ── */

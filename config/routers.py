@@ -1,9 +1,10 @@
 class AppRouter:
     """
     A router to control all database operations on models in the
-    tiesverse_app, career_app, and webinar_app applications.
+    tiesverse_app, career_app, webinar_app, learn_app, docs_app, and nimble_app applications.
     """
-    route_app_labels = {'tiesverse_app', 'career_app', 'webinar_app'}
+    route_app_labels = {'tiesverse_app', 'career_app', 'webinar_app', 'learn_app', 'docs_app',
+                        'nimble_app', 'mail_app', 'content_app', 'finance_app'}
 
     def db_for_read(self, model, **hints):
         if model._meta.app_label in self.route_app_labels:
@@ -16,13 +17,22 @@ class AppRouter:
         return 'default'
 
     def allow_relation(self, obj1, obj2, **hints):
-        # Allow relations if both models are in the turso_db apps
-        if obj1._meta.app_label in self.route_app_labels and obj2._meta.app_label in self.route_app_labels:
+        labels = self.route_app_labels
+        a1, a2 = obj1._meta.app_label, obj2._meta.app_label
+
+        # Both sides in turso_db apps, or both in default-db apps.
+        if (a1 in labels) == (a2 in labels):
             return True
-        # Allow relations if both models are in the default db apps
-        elif obj1._meta.app_label not in self.route_app_labels and obj2._meta.app_label not in self.route_app_labels:
+
+        # Intentional cross-database FKs: career_app / webinar_app / tiesverse_app
+        # models reference auth.User (created_by, approved_by_user, reviewed_by_user,
+        # assigned_by_user, ...) and django_content_type. Those live in the default
+        # DB. SQLite doesn't enforce FKs across separate files and Django only stores
+        # the id, so these relations are safe to allow.
+        if {'auth', 'contenttypes'} & {a1, a2}:
             return True
-        # Cross-db relations are generally not allowed
+
+        # Any other cross-db relation stays disallowed.
         return False
 
     def allow_migrate(self, db, app_label, model_name=None, **hints):

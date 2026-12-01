@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SeoCoach from '../../components/SeoCoach';
 import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Edit2,
+  ListChecks,
   MapPin,
   Plus,
   Sparkles,
@@ -14,7 +16,13 @@ import {
 } from 'lucide-react';
 import { createEvent, deleteEvent, getEvents, updateEvent, uploadImage } from '../../apiClient';
 import ImageUploadField from '../../components/ImageUploadField';
+import FormQuestionsTab from '../../components/FormQuestionsTab';
 import './EventsManagement.css';
+
+/* The public address of an event, built the same way the website builds it
+   (src/data/site.js slugify), so what is shown here is what a visitor opens. */
+const toSlug = (str) =>
+  String(str || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '');
 
 const EMPTY_EVENT = {
   title: '',
@@ -52,7 +60,11 @@ const EventsManagement = () => {
   const [toast, setToast] = useState({ message: '', type: '' });
   const [deleteModal, setDeleteModal] = useState({ open: false, id: null, title: '' });
   const [formModalOpen, setFormModalOpen] = useState(false);
+  // Which event's registration form is open, if any.
+  const [formEvent, setFormEvent] = useState(null);
   const [uploadingImage, setUploadingImage] = useState(false);
+  // Internal form vs a link to somebody else's registration page.
+  const [regMode, setRegMode] = useState('internal');
   const [page, setPage] = useState(1);
 
   const showToast = useCallback((message, type = 'success') => {
@@ -134,6 +146,7 @@ const EventsManagement = () => {
   const openCreateModal = () => {
     setEditingId(null);
     setFormData({ ...EMPTY_EVENT });
+    setRegMode('internal');
     setFormModalOpen(true);
   };
 
@@ -156,6 +169,8 @@ const EventsManagement = () => {
       flagship: Boolean(event.flagship),
       past: Boolean(event.past),
     });
+    // An event already pointing somewhere else opens on the external option.
+    setRegMode(/^https?:\/\//i.test((event.register_url || '').trim()) ? 'external' : 'internal');
     setFormModalOpen(true);
   };
 
@@ -255,6 +270,14 @@ const EventsManagement = () => {
                       <strong>{Number(event.price) > 0 ? `₹${Number(event.price).toLocaleString('en-IN')}` : 'Free'}</strong>
                     </div>
                     <div className="event-card-actions">
+                      {/* The registration form for this event. Offered only when
+                          registration is handled here: an event that sends people
+                          to a partner site has no form of ours to shape. */}
+                      {!/^https?:\/\//i.test((event.register_url || '').trim()) && (
+                        <button type="button" onClick={() => setFormEvent(event)}
+                          title="Registration form questions"
+                          aria-label={`Registration form for ${event.title}`}><ListChecks size={17} /></button>
+                      )}
                       <button type="button" onClick={() => openEditModal(event)} aria-label={`Edit ${event.title}`}><Edit2 size={17} /></button>
                       <button type="button" className="is-danger" onClick={() => setDeleteModal({ open: true, id: event.id, title: event.title })} aria-label={`Delete ${event.title}`}><Trash2 size={17} /></button>
                     </div>
@@ -307,11 +330,63 @@ const EventsManagement = () => {
                 <FormField label="Capacity" name="capacity" type="number" value={formData.capacity} onChange={handleChange} placeholder="Optional" />
               </div>
               <ImageUploadField label="Cover Image URL" name="cover_url" value={formData.cover_url} onChange={handleChange} placeholder="https://…" onFile={handleCoverUpload} uploading={uploadingImage} />
-              <FormField label="Registration URL" name="register_url" value={formData.register_url} onChange={handleChange} placeholder="https://…" />
+              {/* Where "Register" goes on tiesverse.com. Internal keeps our own
+                  form (registrants land in this panel); external hands the
+                  visitor to a partner or ticketing site instead. */}
+              <label className="event-field">
+                <span>Registration handled by</span>
+                <select
+                  name="reg_mode"
+                  value={regMode}
+                  onChange={(e) => {
+                    const mode = e.target.value;
+                    setRegMode(mode);
+                    if (mode === 'internal') handleChange({ target: { name: 'register_url', value: '' } });
+                  }}
+                >
+                  <option value="internal">This website — use the built-in registration form</option>
+                  <option value="external">Another website — send visitors to a link</option>
+                </select>
+              </label>
+              {/* Where this event will live, and where its form will be filled
+                  in. Shown while the title is being typed, because the address
+                  comes from the title and is easier to get right now than to
+                  discover later. */}
+              {regMode === 'internal' && formData.title.trim() && (
+                <p style={{ margin: '-6px 0 12px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                  Registrations are collected here, at{' '}
+                  <strong style={{ color: 'var(--text-main)' }}>
+                    tiesverse.com/events/{toSlug(formData.title)}
+                  </strong>
+                  . Save the event, then use the form button on its card to choose
+                  what the form asks.
+                </p>
+              )}
+              {regMode === 'external' && (
+                <>
+                  <FormField label="External registration URL" name="register_url" value={formData.register_url} onChange={handleChange} placeholder="https://partner-site.com/register" />
+                  <p style={{ margin: '-6px 0 12px', fontSize: 12.5, color: /^https?:\/\//i.test((formData.register_url || '').trim()) ? 'var(--text-muted)' : '#b45309' }}>
+                    {/^https?:\/\//i.test((formData.register_url || '').trim())
+                      ? 'The Register button will open this link in a new tab. No registrations are collected here.'
+                      : 'Enter a full link starting with https:// — without it the built-in form is used.'}
+                  </p>
+                </>
+              )}
               <label className="event-field">
                 <span>Description / Note</span>
                 <textarea name="note" value={formData.note} onChange={handleChange} placeholder="Short blurb shown on the event card." />
               </label>
+              {/* The note is what a search result and a share card will show,
+                  so it is worth seeing that while writing it. */}
+              <SeoCoach
+                kind="event"
+                title={formData.title}
+                description={formData.note}
+                extras={[
+                  { label: 'The date', value: formData.date },
+                  { label: 'The city', value: formData.city },
+                ]}
+              />
               <div className="event-checkboxes">
                 <label><input type="checkbox" name="flagship" checked={formData.flagship} onChange={handleChange} /> Flagship event</label>
                 <label><input type="checkbox" name="past" checked={formData.past} onChange={handleChange} /> Past event</label>
@@ -321,6 +396,38 @@ const EventsManagement = () => {
                 <button type="submit" disabled={loading}>{loading ? 'Saving…' : editingId ? 'Update Event' : 'Publish Event'}</button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* The registration form for one event. The same builder the Webinars
+          screen uses — a city event's form is the same thing, filed under
+          event_type 'event' so the two never share questions. */}
+      {formEvent && (
+        <div className="event-modal-overlay" onClick={(e) => { if (e.target === e.currentTarget) setFormEvent(null); }}>
+          <div className="event-modal event-form-modal">
+            <header className="event-modal-header">
+              <div>
+                <h2>Registration form</h2>
+                <p style={{ margin: '4px 0 0', fontSize: 13, color: 'var(--text-muted)' }}>
+                  {formEvent.title}
+                </p>
+              </div>
+              <button type="button" onClick={() => setFormEvent(null)} aria-label="Close"><X size={20} /></button>
+            </header>
+            <div className="event-modal-body">
+              {/* Where this form is actually filled in, so it can be opened and
+                  checked rather than guessed at. */}
+              <p style={{ margin: '0 0 14px', fontSize: 12.5, color: 'var(--text-muted)' }}>
+                People register at{' '}
+                <a href={`https://tiesverse.com/events/${toSlug(formEvent.title)}`}
+                   target="_blank" rel="noreferrer"
+                   style={{ color: 'var(--primary)', fontWeight: 600 }}>
+                  tiesverse.com/events/{toSlug(formEvent.title)}
+                </a>
+              </p>
+              <FormQuestionsTab item={{ ...formEvent, kind: 'event' }} />
+            </div>
           </div>
         </div>
       )}
